@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
-from .conftest import ENTRY_DATA
+from .conftest import ENTRY_DATA, ENTRY_OPTIONS
 
 BODY = b"0123456789"
 
@@ -62,6 +62,7 @@ async def base_path(hass: HomeAssistant, socket_enabled: None) -> AsyncGenerator
             domain="emby_library",
             unique_id="server-1",
             data={**ENTRY_DATA, CONF_URL: str(server.make_url("")).rstrip("/")},
+            options=ENTRY_OPTIONS,
         )
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -113,3 +114,13 @@ async def test_access(
     # A link to one item must not open another
     other = signed.replace("/video/1?", "/video/2?")
     assert (await client.get(other)).status == 401
+
+
+async def test_turned_off(
+    hass: HomeAssistant, base_path: str, hass_client: ClientSessionGenerator
+) -> None:
+    entry = hass.config_entries.async_entries("emby_library")[0]
+    hass.config_entries.async_update_entry(entry, options={})
+    client = await hass_client()
+    for kind in ("video", "image"):
+        assert (await client.get(f"{base_path}/{kind}/1")).status == 404

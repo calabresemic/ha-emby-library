@@ -7,10 +7,10 @@ from http import HTTPStatus
 import aiohttp
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
-from homeassistant.config_entries import ConfigEntryState
 
 from .api import MEDIA_ENDPOINTS
 from .const import DOMAIN
+from .coordinator import media_browsing_enabled
 
 REQUEST_HEADERS = ("Range", "If-Range")
 RESPONSE_HEADERS = (
@@ -51,12 +51,7 @@ class EmbyMediaView(HomeAssistantView):
     ) -> web.StreamResponse:
         """Pass an image or stream through from Emby."""
         entry = request.app[KEY_HASS].config_entries.async_get_entry(entry_id)
-        if (
-            entry is None
-            or entry.domain != DOMAIN
-            or entry.state is not ConfigEntryState.LOADED
-            or kind not in MEDIA_ENDPOINTS
-        ):
+        if not media_browsing_enabled(entry) or kind not in MEDIA_ENDPOINTS:
             return web.Response(status=HTTPStatus.NOT_FOUND)
 
         headers = {

@@ -14,12 +14,11 @@ from homeassistant.components.media_source import (
     PlayMedia,
     Unresolvable,
 )
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .api import EmbyClient, EmbyError
 from .const import DOMAIN
-from .coordinator import EmbyConfigEntry
+from .coordinator import EmbyConfigEntry, media_browsing_enabled
 from .http import media_path
 
 ITEM_ID = re.compile(r"[A-Za-z0-9]+")
@@ -84,10 +83,10 @@ class EmbyMediaSource(MediaSource):
         """Split an identifier into a loaded config entry and an item ID."""
         entry_id, _, item_id = identifier.partition("/")
         entry = self.hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != DOMAIN:
-            raise BrowseError("Unknown Emby server")
-        if entry.state is not ConfigEntryState.LOADED:
-            raise BrowseError(f"{entry.title} is not available")
+        if entry is None or not media_browsing_enabled(entry):
+            raise BrowseError(
+                "This Emby server is not available, or media browsing is off"
+            )
         if item_id and not ITEM_ID.fullmatch(item_id):
             raise BrowseError("Invalid Emby item")
         return entry, item_id
@@ -97,7 +96,15 @@ class EmbyMediaSource(MediaSource):
         if item.identifier:
             entry, item_id = self._parse(item.identifier)
         else:
-            entries = self.hass.config_entries.async_loaded_entries(DOMAIN)
+            entries = [
+                entry
+                for entry in self.hass.config_entries.async_entries(DOMAIN)
+                if media_browsing_enabled(entry)
+            ]
+            if not entries:
+                raise BrowseError(
+                    "Media browsing is off. Turn it on in the Emby Library options."
+                )
             if len(entries) != 1:
                 root = _folder(None, self.name)
                 root.children = [_folder(e.entry_id, e.title) for e in entries]

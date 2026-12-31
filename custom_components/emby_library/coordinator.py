@@ -8,13 +8,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EmbyAuthError, EmbyClient, EmbyError, ServerInfo
 from .const import (
+    CONF_MEDIA_BROWSING,
     DOMAIN,
     LIBRARY_SCAN_INTERVAL,
     SERVER_SCAN_INTERVAL,
@@ -34,6 +35,19 @@ class EmbyData:
 
 
 type EmbyConfigEntry = ConfigEntry[EmbyData]
+
+
+def media_browsing_enabled(entry: ConfigEntry | None) -> bool:
+    """Return whether an entry is a running Emby server that allows browsing.
+
+    Off by default, because it opens every library to all Home Assistant users.
+    """
+    return (
+        entry is not None
+        and entry.domain == DOMAIN
+        and entry.state is ConfigEntryState.LOADED
+        and entry.options.get(CONF_MEDIA_BROWSING, False)
+    )
 
 
 class EmbyCoordinator[DataT](DataUpdateCoordinator[DataT]):

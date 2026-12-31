@@ -37,6 +37,19 @@
       "wrong_server": "This address now belongs to a different Emby server"
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Emby Library options",
+        "data": {
+          "media_browsing": "Browse and play media"
+        },
+        "data_description": {
+          "media_browsing": "Everyone who can sign in to this Home Assistant will be able to play every Emby library. Emby parental controls do not apply."
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "update_available": { "name": "Update available" },

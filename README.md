@@ -46,7 +46,11 @@ configuration, so use a separate key that you can revoke.
 The restart button is unavailable if Emby reports that it cannot restart itself.
 
 ## Media browser
-Open **Media → Emby** to browse your libraries and play from them, in the browser or on a media player.
+Off by default. To turn it on, go to **Settings → Devices & services → Emby Library → Configure** and
+select **Browse and play media**.
+
+Then open **Media → Emby** to browse your libraries and play from them, in the browser or on a media
+player. Home Assistant lists **Emby** there even while this is off, but nothing can be opened or played.
 
 - Media players get the original file, so they must support its format.
 - In the browser, formats it can't play (such as MKV or HEVC) are converted by Emby. That uses the

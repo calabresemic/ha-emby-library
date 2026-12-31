@@ -10,7 +10,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.emby_library.api import EmbyAuthError, EmbyError, ServerInfo
-from custom_components.emby_library.const import DOMAIN
+from custom_components.emby_library.const import CONF_MEDIA_BROWSING, DOMAIN
+from custom_components.emby_library.coordinator import media_browsing_enabled
 
 from .conftest import ENTRY_DATA
 
@@ -33,6 +34,7 @@ async def test_user_flow(hass: HomeAssistant, client: AsyncMock) -> None:
     assert result["title"] == "Test Emby"
     assert result["data"] == ENTRY_DATA
     assert result["result"].unique_id == "server-1"
+    assert not media_browsing_enabled(result["result"])  # Off until chosen
 
 
 @pytest.mark.parametrize(
@@ -92,3 +94,18 @@ async def test_reauth(
     await hass.async_block_till_done()
     assert result["reason"] == reason
     assert config_entry.data[CONF_API_KEY] == key
+
+
+async def test_options(hass: HomeAssistant, client: AsyncMock) -> None:
+    entry = (await _submit(hass, ENTRY_DATA))["result"]
+    for enabled in (True, False):
+        client.get_server_info.reset_mock()
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_MEDIA_BROWSING: enabled}
+        )
+        await hass.async_block_till_done()
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        client.get_server_info.assert_awaited_once()  # Reloaded
+        assert media_browsing_enabled(entry) is enabled

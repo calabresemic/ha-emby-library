@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.emby_library.api import EmbyError
 
-from .conftest import ENTRY_DATA
+from .conftest import ENTRY_DATA, ENTRY_OPTIONS
 
 ROOT = "media-source://emby_library"
 
@@ -52,12 +52,34 @@ async def test_browse_libraries(
 
 async def test_browse_several_servers(hass: HomeAssistant, client: AsyncMock) -> None:
     second = MockConfigEntry(
-        domain="emby_library", title="Second", unique_id="server-2", data=ENTRY_DATA
+        domain="emby_library",
+        title="Second",
+        unique_id="server-2",
+        data=ENTRY_DATA,
+        options=ENTRY_OPTIONS,
     )
     second.add_to_hass(hass)
     assert await hass.config_entries.async_setup(second.entry_id)
     root = await media_source.async_browse_media(hass, ROOT)
     assert [child.title for child in root.children] == ["Test Emby", "Second"]
+
+    # A server that is turned off is not listed, which leaves one to open directly
+    hass.config_entries.async_update_entry(second, options={})
+    root = await media_source.async_browse_media(hass, ROOT)
+    assert root.title == "Test Emby"
+
+
+async def test_turned_off(
+    hass: HomeAssistant, client: AsyncMock, config_entry: MockConfigEntry
+) -> None:
+    hass.config_entries.async_update_entry(config_entry, options={})
+    server = f"{ROOT}/{config_entry.entry_id}"
+    for uri in (ROOT, server, f"{server}/1"):
+        with pytest.raises(BrowseError, match="off"):
+            await media_source.async_browse_media(hass, uri)
+    with pytest.raises(media_source.Unresolvable):
+        await media_source.async_resolve_media(hass, f"{server}/1", None)
+    client.get_item.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
