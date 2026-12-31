@@ -38,8 +38,13 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "update_available": { "name": "Update available" },
+      "restart_pending": { "name": "Restart pending" }
+    },
     "button": {
-      "scan_library": { "name": "Scan library" }
+      "scan_library": { "name": "Scan library" },
+      "restart": { "name": "Restart server" }
     },
     "sensor": {
       "movies": { "name": "Movies", "unit_of_measurement": "movies" },
@@ -56,6 +61,9 @@
     }
   },
   "exceptions": {
+    "restart_failed": {
+      "message": "Could not restart the Emby server: {error}"
+    },
     "scan_failed": {
       "message": "Could not start the library scan: {error}"
     }

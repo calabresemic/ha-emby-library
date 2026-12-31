@@ -6,9 +6,10 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.emby_library.api import EmbyAuthError, EmbyError
+from custom_components.emby_library.api import EmbyAuthError, EmbyError, ServerInfo
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -37,18 +38,51 @@ async def test_entities_and_unload(
     assert config_entry.state is ConfigEntryState.NOT_LOADED
 
 
-async def test_scan_button(
+@pytest.mark.parametrize(
+    ("button", "method"),
+    [("scan_library", "scan_library"), ("restart_server", "restart")],
+)
+async def test_buttons(
+    hass: HomeAssistant,
+    client: AsyncMock,
+    config_entry: MockConfigEntry,
+    button: str,
+    method: str,
+) -> None:
+    await _setup(hass, config_entry)
+    call = ("button", "press", {"entity_id": f"button.test_emby_{button}"})
+    getattr(client, method).assert_not_awaited()
+
+    await hass.services.async_call(*call, blocking=True)
+    getattr(client, method).assert_awaited_once()
+
+    getattr(client, method).side_effect = EmbyError("offline")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(*call, blocking=True)
+
+
+async def test_server_status(
     hass: HomeAssistant, client: AsyncMock, config_entry: MockConfigEntry
 ) -> None:
     await _setup(hass, config_entry)
-    call = ("button", "press", {"entity_id": "button.test_emby_scan_library"})
+    assert hass.states.get("binary_sensor.test_emby_update_available").state == "on"
+    assert hass.states.get("binary_sensor.test_emby_restart_pending").state == "off"
 
-    await hass.services.async_call(*call, blocking=True)
-    client.scan_library.assert_awaited_once()
+    client.get_server_info.return_value = ServerInfo(
+        "server-1", "Test Emby", "4.9.1.0", restart_pending=True, can_restart=False
+    )
+    await config_entry.runtime_data.server.async_refresh()
+    await hass.async_block_till_done()
 
-    client.scan_library.side_effect = EmbyError("offline")
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call(*call, blocking=True)
+    states = hass.states
+    assert states.get("binary_sensor.test_emby_update_available").state == "unknown"
+    assert states.get("binary_sensor.test_emby_restart_pending").state == "on"
+    assert states.get("button.test_emby_restart_server").state == "unavailable"
+    assert states.get("button.test_emby_scan_library").state != "unavailable"
+    devices = dr.async_entries_for_config_entry(
+        dr.async_get(hass), config_entry.entry_id
+    )
+    assert [device.sw_version for device in devices] == ["4.9.1.0"]
 
 
 @pytest.mark.parametrize(

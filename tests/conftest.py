@@ -34,7 +34,14 @@ def config_entry() -> MockConfigEntry:
 def client() -> Generator[AsyncMock]:
     """Replace the Emby client everywhere it is created."""
     mock = AsyncMock(spec=EmbyClient)
-    mock.get_server_info.return_value = ServerInfo("server-1", "Test Emby", "4.9.0.0")
+    mock.get_server_info.return_value = ServerInfo(
+        "server-1",
+        "Test Emby",
+        "4.9.0.0",
+        update_available=True,
+        restart_pending=False,
+        can_restart=True,
+    )
     mock.get_item_counts.return_value = {"MovieCount": 12, "SeriesCount": 3}
     mock.get_sessions.return_value = [
         {"Id": "idle"},

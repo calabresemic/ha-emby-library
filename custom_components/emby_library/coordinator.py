@@ -14,7 +14,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import EmbyAuthError, EmbyClient, EmbyError, ServerInfo
-from .const import DOMAIN, LIBRARY_SCAN_INTERVAL, SESSIONS_SCAN_INTERVAL
+from .const import (
+    DOMAIN,
+    LIBRARY_SCAN_INTERVAL,
+    SERVER_SCAN_INTERVAL,
+    SESSIONS_SCAN_INTERVAL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,8 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 class EmbyData:
     """Runtime data for one Emby server."""
 
-    client: EmbyClient
-    server: ServerInfo
+    server: ServerCoordinator
     library: LibraryCoordinator
     sessions: SessionsCoordinator
 
@@ -66,6 +70,19 @@ class EmbyCoordinator[DataT](DataUpdateCoordinator[DataT]):
     @abstractmethod
     async def _fetch(self) -> DataT:
         """Fetch the data from the server."""
+
+
+class ServerCoordinator(EmbyCoordinator[ServerInfo]):
+    """Poll the server's version and status."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: EmbyConfigEntry, client: EmbyClient
+    ) -> None:
+        """Initialize the coordinator."""
+        super().__init__(hass, entry, client, "server", SERVER_SCAN_INTERVAL)
+
+    async def _fetch(self) -> ServerInfo:
+        return await self.client.get_server_info()
 
 
 class LibraryCoordinator(EmbyCoordinator[dict[str, int]]):

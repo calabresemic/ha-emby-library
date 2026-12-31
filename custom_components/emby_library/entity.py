@@ -11,7 +11,7 @@ from .coordinator import EmbyConfigEntry
 
 def server_device_info(entry: EmbyConfigEntry) -> DeviceInfo:
     """Describe the Emby server as a device."""
-    server = entry.runtime_data.server
+    server = entry.runtime_data.server.data
     return DeviceInfo(
         identifiers={(DOMAIN, server.id)},
         entry_type=DeviceEntryType.SERVICE,
