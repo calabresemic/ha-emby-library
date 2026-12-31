@@ -20,6 +20,7 @@ from .coordinator import (
 )
 from .entity import server_device_info
 from .http import EmbyMediaView
+from .push import async_listen
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -55,6 +56,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: EmbyConfigEntry) -> bool
         )
 
     entry.async_on_unload(server.async_add_listener(update_device))
+    # Cancelled by Home Assistant when the entry is unloaded
+    entry.async_create_background_task(hass, async_listen(entry), "Emby live updates")
     return True
 
 

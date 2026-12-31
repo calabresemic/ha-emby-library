@@ -11,11 +11,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.const import MAX_LENGTH_STATE_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import EmbyConfigEntry, EmbyCoordinator
+from .coordinator import EmbyConfigEntry, EmbyCoordinator, LibraryData
 from .entity import server_device_info
 
 PARALLEL_UPDATES = 0
@@ -25,7 +26,8 @@ PARALLEL_UPDATES = 0
 class EmbySensorDescription(SensorEntityDescription):
     """Describe an Emby sensor."""
 
-    value_fn: Callable[[Any], int | None]
+    value_fn: Callable[[Any], int | str | None]
+    attributes_fn: Callable[[Any], dict[str, Any]] | None = None
 
 
 def _count(
@@ -38,7 +40,43 @@ def _count(
         icon=icon,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_enabled_default=enabled,
-        value_fn=lambda counts: counts.get(api_field),
+        value_fn=lambda library: library.counts.get(api_field),
+    )
+
+
+def _title(item: dict[str, Any]) -> str:
+    """Return a title that identifies an item on its own."""
+    title = item.get("Name") or "Unknown"
+    match item.get("Type"):
+        case "Movie" if year := item.get("ProductionYear"):
+            return f"{title} ({year})"
+        case "Episode" if series := item.get("SeriesName"):
+            season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
+            if season is None or episode is None:
+                return f"{series}: {title}"
+            return f"{series} S{season:02}E{episode:02}: {title}"
+        case "MusicAlbum" if artist := item.get("AlbumArtist"):
+            return f"{artist}: {title}"
+    return title
+
+
+def _latest(
+    key: str, icon: str, items_fn: Callable[[LibraryData], list[dict[str, Any]]]
+) -> EmbySensorDescription:
+    """Describe a sensor for the newest item, with earlier ones as an attribute."""
+    return EmbySensorDescription(
+        key=key,
+        translation_key=key,
+        icon=icon,
+        value_fn=lambda library: next(
+            (_title(item)[:MAX_LENGTH_STATE_STATE] for item in items_fn(library)), None
+        ),
+        attributes_fn=lambda library: {
+            "items": [
+                {"title": _title(item), "added": item.get("DateCreated")}
+                for item in items_fn(library)
+            ]
+        },
     )
 
 
@@ -56,6 +94,9 @@ LIBRARY_SENSORS = (
     _count("music_videos", "MusicVideoCount", "mdi:video", enabled=False),
     _count("collections", "BoxSetCount", "mdi:folder-multiple", enabled=False),
     _count("books", "BookCount", "mdi:book", enabled=False),
+    _latest("latest_movie", "mdi:movie-plus", lambda library: library.movies),
+    _latest("latest_episode", "mdi:television-play", lambda library: library.episodes),
+    _latest("latest_album", "mdi:album", lambda library: library.albums),
 )
 
 SESSION_SENSORS = (
@@ -94,9 +135,11 @@ async def async_setup_entry(
 
 
 class EmbySensor(CoordinatorEntity[EmbyCoordinator], SensorEntity):
-    """A number reported by an Emby server."""
+    """A value reported by an Emby server."""
 
     _attr_has_entity_name = True
+    # Keep the list of recent items out of the database
+    _unrecorded_attributes = frozenset({"items"})
     entity_description: EmbySensorDescription
 
     def __init__(
@@ -112,6 +155,13 @@ class EmbySensor(CoordinatorEntity[EmbyCoordinator], SensorEntity):
         self._attr_device_info = server_device_info(entry)
 
     @property
-    def native_value(self) -> int | None:
+    def native_value(self) -> int | str | None:
         """Return the current value."""
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the recently added items, for the sensors that have them."""
+        if (attributes_fn := self.entity_description.attributes_fn) is None:
+            return None
+        return attributes_fn(self.coordinator.data)

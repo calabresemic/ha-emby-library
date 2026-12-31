@@ -69,6 +69,9 @@
       "music_videos": { "name": "Music videos", "unit_of_measurement": "videos" },
       "collections": { "name": "Collections", "unit_of_measurement": "collections" },
       "books": { "name": "Books", "unit_of_measurement": "books" },
+      "latest_movie": { "name": "Latest movie" },
+      "latest_episode": { "name": "Latest episode" },
+      "latest_album": { "name": "Latest album" },
       "active_streams": { "name": "Active streams", "unit_of_measurement": "streams" },
       "transcoding_streams": { "name": "Transcoding streams", "unit_of_measurement": "streams" }
     }

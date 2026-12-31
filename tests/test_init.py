@@ -30,9 +30,18 @@ async def test_entities_and_unload(
         "songs": "unknown",  # Missing from the response, so not reported as zero
         "active_streams": "2",
         "transcoding_streams": "1",
+        "latest_movie": "Newest (2026)",
+        "latest_episode": "Show S01E02: Pilot",
+        "latest_album": "unknown",
     }.items():
         assert hass.states.get(f"sensor.test_emby_{entity}").state == state
     assert hass.states.get("sensor.test_emby_books") is None  # Disabled by default
+
+    assert hass.states.get("sensor.test_emby_latest_movie").attributes["items"] == [
+        {"title": "Newest (2026)", "added": "2026-12-31T10:00:00Z"},
+        {"title": "Older", "added": None},
+    ]
+    assert "items" not in hass.states.get("sensor.test_emby_movies").attributes
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.NOT_LOADED

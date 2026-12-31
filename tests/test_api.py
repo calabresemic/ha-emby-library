@@ -143,3 +143,40 @@ async def test_items_and_media(socket_enabled: None) -> None:
             assert response.status == 200
         assert requests[-1].path == "/emby/Videos/1/stream.mp4"
         assert "Range" not in requests[-1].headers
+
+
+async def test_latest_and_websocket(socket_enabled: None) -> None:
+    requests: list[web.Request] = []
+
+    async def items(request: web.Request) -> web.Response:
+        requests.append(request)
+        return web.json_response(
+            {"Items": [{"Id": "1"}, {"Id": "2", "LocationType": "Virtual"}]}
+        )
+
+    async def websocket(request: web.Request) -> web.WebSocketResponse:
+        requests.append(request)
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        await socket.send_json(await socket.receive_json())
+        await socket.close()
+        return socket
+
+    app = web.Application()
+    app.router.add_get("/emby/Items", items)
+    app.router.add_get("/", websocket)
+
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = EmbyClient(session, str(server.make_url("")).rstrip("/"), "good")
+
+        assert await client.get_latest("Movie", 5) == [{"Id": "1"}]
+        query = requests[-1].query
+        assert query["SortBy"] == "DateCreated"
+        assert query["SortOrder"] == "Descending"
+        assert query["Limit"] == "5"
+
+        async with client.connect_websocket("device") as socket:
+            await socket.send_json({"echo": True})
+            assert await socket.receive_json() == {"echo": True}
+        assert dict(requests[-1].query) == {"deviceId": "device"}
+        assert requests[-1].headers["X-Emby-Token"] == "good"
