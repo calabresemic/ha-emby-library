@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -18,11 +19,24 @@ from .const import (
     CONF_MEDIA_BROWSING,
     DOMAIN,
     LIBRARY_SCAN_INTERVAL,
+    PUSH_SCAN_INTERVAL,
     SERVER_SCAN_INTERVAL,
     SESSIONS_SCAN_INTERVAL,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+LATEST_LIMIT = 10
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryData:
+    """Item counts, and the newest items first."""
+
+    counts: dict[str, int]
+    movies: list[dict[str, Any]]
+    episodes: list[dict[str, Any]]
+    albums: list[dict[str, Any]]
 
 
 @dataclass(slots=True)
@@ -50,6 +64,15 @@ def media_browsing_enabled(entry: ConfigEntry | None) -> bool:
     )
 
 
+def playing_sessions(sessions: list[Any]) -> list[dict[str, Any]]:
+    """Return the sessions that are playing or paused."""
+    return [
+        session
+        for session in sessions
+        if isinstance(session, dict) and session.get("NowPlayingItem")
+    ]
+
+
 class EmbyCoordinator[DataT](DataUpdateCoordinator[DataT]):
     """Shared error handling for Emby coordinators."""
 
@@ -72,6 +95,11 @@ class EmbyCoordinator[DataT](DataUpdateCoordinator[DataT]):
             update_interval=interval,
         )
         self.client = client
+        self._poll_interval = interval
+
+    def set_push(self, active: bool) -> None:
+        """Poll slowly while live updates are connected. Applies from the next poll."""
+        self.update_interval = PUSH_SCAN_INTERVAL if active else self._poll_interval
 
     async def _async_update_data(self) -> DataT:
         try:
@@ -99,8 +127,8 @@ class ServerCoordinator(EmbyCoordinator[ServerInfo]):
         return await self.client.get_server_info()
 
 
-class LibraryCoordinator(EmbyCoordinator[dict[str, int]]):
-    """Poll library item counts, which change slowly."""
+class LibraryCoordinator(EmbyCoordinator[LibraryData]):
+    """Poll library counts and recently added items."""
 
     def __init__(
         self, hass: HomeAssistant, entry: EmbyConfigEntry, client: EmbyClient
@@ -108,8 +136,15 @@ class LibraryCoordinator(EmbyCoordinator[dict[str, int]]):
         """Initialize the coordinator."""
         super().__init__(hass, entry, client, "library", LIBRARY_SCAN_INTERVAL)
 
-    async def _fetch(self) -> dict[str, int]:
-        return await self.client.get_item_counts()
+    async def _fetch(self) -> LibraryData:
+        return LibraryData(
+            *await asyncio.gather(
+                self.client.get_item_counts(),
+                self.client.get_latest("Movie", LATEST_LIMIT),
+                self.client.get_latest("Episode", LATEST_LIMIT),
+                self.client.get_latest("MusicAlbum", LATEST_LIMIT),
+            )
+        )
 
 
 class SessionsCoordinator(EmbyCoordinator[list[dict[str, Any]]]):
@@ -122,5 +157,4 @@ class SessionsCoordinator(EmbyCoordinator[list[dict[str, Any]]]):
         super().__init__(hass, entry, client, "sessions", SESSIONS_SCAN_INTERVAL)
 
     async def _fetch(self) -> list[dict[str, Any]]:
-        sessions = await self.client.get_sessions()
-        return [session for session in sessions if session.get("NowPlayingItem")]
+        return playing_sessions(await self.client.get_sessions())

@@ -34,16 +34,42 @@ configuration, so use a separate key that you can revoke.
 
 | Entity | What it is | Updated |
 |---|---|---|
-| Movies · TV series · Episodes · Albums · Songs | Library counts | Every 15 minutes |
-| Artists · Music videos · Collections · Books | Library counts, disabled by default | Every 15 minutes |
-| Active streams | Sessions playing or paused | Every 15 seconds |
-| Transcoding streams | Active streams that the server is transcoding | Every 15 seconds |
-| Update available | Whether Emby reports a newer server version | Every minute |
-| Restart pending | Whether Emby needs a restart to finish a change | Every minute |
+| Movies · TV series · Episodes · Albums · Songs | Library counts | Every 5 minutes |
+| Artists · Music videos · Collections · Books | Library counts, disabled by default | Every 5 minutes |
+| Latest movie · Latest episode · Latest album | The newest item, with the last 10 in the `items` attribute | Every 5 minutes |
+| Active streams | Sessions playing or paused | Live |
+| Transcoding streams | Active streams that the server is transcoding | Live |
+| Update available | Whether Emby reports a newer server version | Every 5 minutes |
+| Restart pending | Whether Emby needs a restart to finish a change | Live |
 | Scan library (button) | Starts a scan of all libraries | – |
 | Restart server (button) | Restarts Emby, which **interrupts anything playing** | – |
 
+Each **Latest** sensor starts disabled if your library has nothing for it to show when the integration
+is first set up. You can enable it later from the device page.
+
 The restart button is unavailable if Emby reports that it cannot restart itself.
+
+### Live updates
+Emby pushes stream changes and restart notices over a WebSocket. If that connection drops or a proxy
+blocks it, the integration polls instead (streams every 15 seconds, server status every minute) and
+keeps trying to reconnect.
+
+If you also use the built-in Emby integration, it may show this connection as an idle player named
+"Home Assistant". You can disable that entity.
+
+### Notify when a movie is added
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.YOUR_SERVER_latest_movie
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown]
+actions:
+  - action: notify.notify
+    data:
+      message: "New on Emby: {{ trigger.to_state.state }}"
+```
+If several movies arrive within 5 minutes, this fires once, for the newest.
 
 ## Media browser
 Off by default. To turn it on, go to **Settings → Devices & services → Emby Library → Configure** and
@@ -62,8 +88,6 @@ player. Home Assistant lists **Emby** there even while this is off, but nothing 
 
 ## Roadmap
 - [ ] Search in the media browser
-- [ ] Recently added media
-- [ ] Push updates over Emby's WebSocket in place of polling sessions
 - [ ] Diagnostics download
 
 ## Development

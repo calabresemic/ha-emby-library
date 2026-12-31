@@ -139,6 +139,37 @@ class EmbyClient:
             {"ParentId": library_id, "SortBy": "SortName", "EnableUserData": "false"},
         )
 
+    async def get_latest(self, item_type: str, limit: int) -> list[dict[str, Any]]:
+        """Return the most recently added items of a type, newest first."""
+        items = await self.get_items(
+            IncludeItemTypes=item_type,
+            Recursive="true",
+            SortBy="DateCreated",
+            SortOrder="Descending",
+            Limit=str(limit),
+            Fields="DateCreated,ProductionYear",
+        )
+        # Virtual items are placeholders for media that is not in the library
+        return [item for item in items if item.get("LocationType") != "Virtual"]
+
+    def connect_websocket(
+        self, device_id: str
+    ) -> AbstractAsyncContextManager[aiohttp.ClientWebSocketResponse]:
+        """Connect to the server's WebSocket. The caller handles any errors."""
+        # Emby's docs put the API key in the URL, but a header keeps it out of logs
+        return self._session.ws_connect(
+            self._base_url,
+            params={"deviceId": device_id},
+            headers={
+                "X-Emby-Token": self._headers["X-Emby-Token"],
+                "X-Emby-Authorization": (
+                    'MediaBrowser Client="Emby Library", Device="Home Assistant", '
+                    f'DeviceId="{device_id}", Version="1"'
+                ),
+            },
+            heartbeat=60,
+        )
+
     def open_media(
         self, method: str, kind: str, item_id: str, headers: Mapping[str, str]
     ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
