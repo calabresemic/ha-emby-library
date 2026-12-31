@@ -96,9 +96,11 @@ class EmbyCoordinator[DataT](DataUpdateCoordinator[DataT]):
         )
         self.client = client
         self._poll_interval = interval
+        self.push_active = False
 
     def set_push(self, active: bool) -> None:
         """Poll slowly while live updates are connected. Applies from the next poll."""
+        self.push_active = active
         self.update_interval = PUSH_SCAN_INTERVAL if active else self._poll_interval
 
     async def _async_update_data(self) -> DataT:
