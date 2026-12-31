@@ -48,7 +48,7 @@ configuration, so use a separate key that you can revoke.
 - [ ] Diagnostics download
 
 ## Development
-The tests need Python 3.14 on Linux, macOS or WSL:
+The tests need Python 3.14.2 or newer on Linux, macOS or WSL:
 
 ```sh
 pip install -r requirements_test.txt
