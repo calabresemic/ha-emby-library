@@ -1,0 +1,12 @@
+{
+  "domain": "emby_library",
+  "name": "Emby Library",
+  "codeowners": ["@calabresemic"],
+  "config_flow": true,
+  "documentation": "https://github.com/calabresemic/ha-emby-library",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/calabresemic/ha-emby-library/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

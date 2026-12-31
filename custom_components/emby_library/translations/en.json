@@ -1,0 +1,63 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Emby",
+        "description": "Create an API key in the Emby server dashboard, under Advanced > API Keys.",
+        "data": {
+          "url": "Server URL",
+          "api_key": "API key",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "url": "Include the scheme and port, usually port 8096 for HTTP.",
+          "api_key": "Use a separate key for Home Assistant so you can revoke it on its own.",
+          "verify_ssl": "Turn off only if your server uses a self-signed certificate."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Emby rejected the API key",
+        "description": "Enter a new API key from the Emby server dashboard.",
+        "data": {
+          "api_key": "API key"
+        },
+        "data_description": {
+          "api_key": "Create one under Advanced > API Keys."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Emby rejected the API key",
+      "invalid_url": "Enter a full URL that starts with http or https"
+    },
+    "abort": {
+      "already_configured": "This server is already configured",
+      "reauth_successful": "The API key was updated",
+      "wrong_server": "This address now belongs to a different Emby server"
+    }
+  },
+  "entity": {
+    "button": {
+      "scan_library": { "name": "Scan library" }
+    },
+    "sensor": {
+      "movies": { "name": "Movies", "unit_of_measurement": "movies" },
+      "series": { "name": "TV series", "unit_of_measurement": "series" },
+      "episodes": { "name": "Episodes", "unit_of_measurement": "episodes" },
+      "albums": { "name": "Albums", "unit_of_measurement": "albums" },
+      "songs": { "name": "Songs", "unit_of_measurement": "songs" },
+      "artists": { "name": "Artists", "unit_of_measurement": "artists" },
+      "music_videos": { "name": "Music videos", "unit_of_measurement": "videos" },
+      "collections": { "name": "Collections", "unit_of_measurement": "collections" },
+      "books": { "name": "Books", "unit_of_measurement": "books" },
+      "active_streams": { "name": "Active streams", "unit_of_measurement": "streams" },
+      "transcoding_streams": { "name": "Transcoding streams", "unit_of_measurement": "streams" }
+    }
+  },
+  "exceptions": {
+    "scan_failed": {
+      "message": "Could not start the library scan: {error}"
+    }
+  }
+}

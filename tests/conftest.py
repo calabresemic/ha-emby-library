@@ -1,0 +1,58 @@
+"""Fixtures for the Emby Library tests."""
+
+from collections.abc import Generator
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.emby_library.api import EmbyClient, ServerInfo
+from custom_components.emby_library.const import DOMAIN
+
+ENTRY_DATA = {
+    CONF_URL: "http://emby.test:8096",
+    CONF_API_KEY: "test-key",
+    CONF_VERIFY_SSL: True,
+}
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Let Home Assistant load the integration from this repository."""
+
+
+@pytest.fixture
+def config_entry() -> MockConfigEntry:
+    """Return a config entry for the test server."""
+    return MockConfigEntry(
+        domain=DOMAIN, title="Test Emby", unique_id="server-1", data=ENTRY_DATA
+    )
+
+
+@pytest.fixture
+def client() -> Generator[AsyncMock]:
+    """Replace the Emby client everywhere it is created."""
+    mock = AsyncMock(spec=EmbyClient)
+    mock.get_server_info.return_value = ServerInfo("server-1", "Test Emby", "4.9.0.0")
+    mock.get_item_counts.return_value = {"MovieCount": 12, "SeriesCount": 3}
+    mock.get_sessions.return_value = [
+        {"Id": "idle"},
+        {
+            "Id": "direct",
+            "NowPlayingItem": {"Name": "A"},
+            "PlayState": {"PlayMethod": "DirectPlay"},
+        },
+        {
+            "Id": "transcode",
+            "NowPlayingItem": {"Name": "B"},
+            "PlayState": {"PlayMethod": "Transcode"},
+        },
+    ]
+    with (
+        patch("custom_components.emby_library.EmbyClient", return_value=mock),
+        patch(
+            "custom_components.emby_library.config_flow.EmbyClient", return_value=mock
+        ),
+    ):
+        yield mock
