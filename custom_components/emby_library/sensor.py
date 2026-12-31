@@ -108,7 +108,7 @@ class EmbySensor(CoordinatorEntity[EmbyCoordinator], SensorEntity):
         """Initialize the sensor."""
         super().__init__(coordinator)
         self.entity_description = description
-        self._attr_unique_id = f"{entry.runtime_data.server.id}_{description.key}"
+        self._attr_unique_id = f"{entry.runtime_data.server.data.id}_{description.key}"
         self._attr_device_info = server_device_info(entry)
 
     @property

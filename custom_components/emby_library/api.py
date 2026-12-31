@@ -25,11 +25,17 @@ class EmbyAuthError(EmbyError):
 
 @dataclass(frozen=True, slots=True)
 class ServerInfo:
-    """Identity of an Emby server."""
+    """Identity and status of an Emby server.
+
+    A status is None if the server does not report it.
+    """
 
     id: str
     name: str
     version: str | None
+    update_available: bool | None = None
+    restart_pending: bool | None = None
+    can_restart: bool | None = None
 
 
 def normalize_url(value: str) -> str:
@@ -54,7 +60,7 @@ class EmbyClient:
         self._headers = {"Accept": "application/json", "X-Emby-Token": api_key}
 
     async def get_server_info(self) -> ServerInfo:
-        """Return the server's identity. Requires a valid API key."""
+        """Return the server's identity and status. Requires a valid API key."""
         data = await self._get("/System/Info", dict)
         if not (server_id := data.get("Id")):
             raise EmbyError("The server did not report an ID")
@@ -62,6 +68,9 @@ class EmbyClient:
             id=server_id,
             name=data.get("ServerName") or "Emby",
             version=data.get("Version"),
+            update_available=data.get("HasUpdateAvailable"),
+            restart_pending=data.get("HasPendingRestart"),
+            can_restart=data.get("CanSelfRestart"),
         )
 
     async def get_item_counts(self) -> dict[str, int]:
@@ -75,6 +84,15 @@ class EmbyClient:
     async def scan_library(self) -> None:
         """Start a scan of all libraries."""
         await self._request("POST", "/Library/Refresh")
+
+    async def restart(self) -> None:
+        """Restart the server, which interrupts all playback."""
+        try:
+            await self._request("POST", "/System/Restart")
+        except EmbyError as err:
+            # The server may go down before it answers
+            if not isinstance(err.__cause__, aiohttp.ServerDisconnectedError):
+                raise
 
     async def _get(self, path: str, expected: type) -> Any:
         data = await self._request("GET", path)

@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import EmbyAuthError, EmbyClient, EmbyError
+from .api import EmbyClient
 from .const import PLATFORMS
 from .coordinator import (
     EmbyConfigEntry,
     EmbyData,
     LibraryCoordinator,
+    ServerCoordinator,
     SessionsCoordinator,
 )
+from .entity import server_device_info
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EmbyConfigEntry) -> bool:
@@ -24,20 +26,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: EmbyConfigEntry) -> bool
         entry.data[CONF_URL],
         entry.data[CONF_API_KEY],
     )
-    try:
-        server = await client.get_server_info()
-    except EmbyAuthError as err:
-        raise ConfigEntryAuthFailed(str(err)) from err
-    except EmbyError as err:
-        raise ConfigEntryNotReady(str(err)) from err
-
+    server = ServerCoordinator(hass, entry, client)
     library = LibraryCoordinator(hass, entry, client)
     sessions = SessionsCoordinator(hass, entry, client)
+    await server.async_config_entry_first_refresh()
     await library.async_config_entry_first_refresh()
     await sessions.async_config_entry_first_refresh()
 
-    entry.runtime_data = EmbyData(client, server, library, sessions)
+    entry.runtime_data = EmbyData(server, library, sessions)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    @callback
+    def update_device() -> None:
+        """Keep the device's name and version current, such as after an update."""
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **server_device_info(entry)
+        )
+
+    entry.async_on_unload(server.async_add_listener(update_device))
     return True
 
 

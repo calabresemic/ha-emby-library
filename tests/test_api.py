@@ -34,6 +34,7 @@ def test_normalize_url_rejects(value: str) -> None:
 
 async def test_client(socket_enabled: None) -> None:
     scans = 0
+    restart_drops_connection = True
 
     def authorized(request: web.Request) -> None:
         if request.headers.get("X-Emby-Token") != "good":
@@ -41,7 +42,14 @@ async def test_client(socket_enabled: None) -> None:
 
     async def info(request: web.Request) -> web.Response:
         authorized(request)
-        return web.json_response({"Id": "abc", "ServerName": "Den", "Version": "4.9"})
+        return web.json_response(
+            {
+                "Id": "abc",
+                "ServerName": "Den",
+                "HasUpdateAvailable": True,
+                "HasPendingRestart": False,
+            }
+        )
 
     async def counts(request: web.Request) -> web.Response:
         return web.Response(text="not json")
@@ -55,7 +63,15 @@ async def test_client(socket_enabled: None) -> None:
         scans += 1
         return web.Response(status=204)
 
+    async def restart(request: web.Request) -> web.Response:
+        authorized(request)
+        if restart_drops_connection:
+            request.transport.close()
+            return web.Response()
+        raise web.HTTPInternalServerError
+
     app = web.Application()
+    app.router.add_post("/emby/System/Restart", restart)
     app.router.add_get("/emby/System/Info", info)
     app.router.add_get("/emby/Items/Counts", counts)
     app.router.add_get("/emby/Sessions", sessions)
@@ -65,7 +81,19 @@ async def test_client(socket_enabled: None) -> None:
         url = str(server.make_url("")).rstrip("/")
         client = EmbyClient(session, url, "good")
 
-        assert (await client.get_server_info()).id == "abc"
+        info_result = await client.get_server_info()
+        assert info_result.id == "abc"
+        assert info_result.update_available is True
+        assert info_result.restart_pending is False
+        assert info_result.can_restart is None
+
+        await client.restart()  # Losing the connection means it is restarting
+        restart_drops_connection = False
+        with pytest.raises(EmbyError, match="HTTP 500"):
+            await client.restart()
+        with pytest.raises(EmbyAuthError):
+            await EmbyClient(session, url, "bad").restart()
+
         await client.scan_library()
         assert scans == 1
         with pytest.raises(EmbyError):

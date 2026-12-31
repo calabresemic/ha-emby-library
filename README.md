@@ -9,7 +9,7 @@ Assistant's built-in [Emby integration](https://www.home-assistant.io/integratio
 The built-in integration provides the media players. This one uses its own domain, `emby_library`,
 and adds what the built-in one leaves out, so you can run either or both.
 
-> **Early development.** Not affiliated with Emby.
+> **Early development.** Not affiliated with Emby. The Emby name and logo belong to their owner.
 
 ## Install
 
@@ -38,12 +38,16 @@ configuration, so use a separate key that you can revoke.
 | Artists · Music videos · Collections · Books | Library counts, disabled by default | Every 15 minutes |
 | Active streams | Sessions playing or paused | Every 15 seconds |
 | Transcoding streams | Active streams that the server is transcoding | Every 15 seconds |
+| Update available | Whether Emby reports a newer server version | Every minute |
+| Restart pending | Whether Emby needs a restart to finish a change | Every minute |
 | Scan library (button) | Starts a scan of all libraries | – |
+| Restart server (button) | Restarts Emby, which **interrupts anything playing** | – |
+
+The restart button is unavailable if Emby reports that it cannot restart itself.
 
 ## Roadmap
 - [ ] Browse Emby libraries from Home Assistant's media browser
 - [ ] Recently added media
-- [ ] Pending restart and update available
 - [ ] Push updates over Emby's WebSocket in place of polling sessions
 - [ ] Diagnostics download
 
