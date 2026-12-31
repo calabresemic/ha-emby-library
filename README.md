@@ -45,8 +45,19 @@ configuration, so use a separate key that you can revoke.
 
 The restart button is unavailable if Emby reports that it cannot restart itself.
 
+## Media browser
+Open **Media → Emby** to browse your libraries and play from them, in the browser or on a media player.
+
+- Media players get the original file, so they must support its format.
+- In the browser, formats it can't play (such as MKV or HEVC) are converted by Emby. That uses the
+  server's CPU or GPU, and you can't skip ahead in a converted stream.
+- Images and streams pass through Home Assistant, so your Emby API key is never sent to a browser or
+  player.
+- **Anyone who can sign in to this Home Assistant can browse and play every library.** Emby's per-user
+  library access and parental controls don't apply, because the API key belongs to no user.
+
 ## Roadmap
-- [ ] Browse Emby libraries from Home Assistant's media browser
+- [ ] Search in the media browser
 - [ ] Recently added media
 - [ ] Push updates over Emby's WebSocket in place of polling sessions
 - [ ] Diagnostics download

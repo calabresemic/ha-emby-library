@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import EmbyClient
-from .const import PLATFORMS
+from .const import DOMAIN, PLATFORMS
 from .coordinator import (
     EmbyConfigEntry,
     EmbyData,
@@ -17,6 +19,15 @@ from .coordinator import (
     SessionsCoordinator,
 )
 from .entity import server_device_info
+from .http import EmbyMediaView
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the view that serves images and streams."""
+    hass.http.register_view(EmbyMediaView())
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EmbyConfigEntry) -> bool:
