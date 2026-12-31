@@ -8,13 +8,14 @@ from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.emby_library.api import EmbyClient, ServerInfo
-from custom_components.emby_library.const import DOMAIN
+from custom_components.emby_library.const import CONF_MEDIA_BROWSING, DOMAIN
 
 ENTRY_DATA = {
     CONF_URL: "http://emby.test:8096",
     CONF_API_KEY: "test-key",
     CONF_VERIFY_SSL: True,
 }
+ENTRY_OPTIONS = {CONF_MEDIA_BROWSING: True}
 
 
 @pytest.fixture(autouse=True)
@@ -26,7 +27,11 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def config_entry() -> MockConfigEntry:
     """Return a config entry for the test server."""
     return MockConfigEntry(
-        domain=DOMAIN, title="Test Emby", unique_id="server-1", data=ENTRY_DATA
+        domain=DOMAIN,
+        title="Test Emby",
+        unique_id="server-1",
+        data=ENTRY_DATA,
+        options=ENTRY_OPTIONS,
     )
 
 

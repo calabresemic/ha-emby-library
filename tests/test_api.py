@@ -102,3 +102,44 @@ async def test_client(socket_enabled: None) -> None:
             await client.get_sessions()
         with pytest.raises(EmbyAuthError):
             await EmbyClient(session, url, "bad").get_server_info()
+
+
+async def test_items_and_media(socket_enabled: None) -> None:
+    requests: list[web.Request] = []
+
+    async def items(request: web.Request) -> web.Response:
+        requests.append(request)
+        if request.query.get("Ids") == "gone":
+            return web.json_response({"Items": []})
+        return web.json_response({"Items": [{"Id": "1"}, {"Name": "no id"}]})
+
+    async def media(request: web.Request) -> web.Response:
+        requests.append(request)
+        return web.Response(body=b"data", content_type="video/mp4")
+
+    app = web.Application()
+    for path in ("Items", "Library/MediaFolders", "Artists/AlbumArtists"):
+        app.router.add_get(f"/emby/{path}", items)
+    app.router.add_get("/emby/Videos/{id}/{name}", media)
+
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = EmbyClient(session, str(server.make_url("")).rstrip("/"), "good")
+
+        assert await client.get_libraries() == [{"Id": "1"}]
+        assert await client.get_album_artists("7") == [{"Id": "1"}]
+        assert requests[-1].query["ParentId"] == "7"
+        assert await client.get_items(ParentId="8") == [{"Id": "1"}]
+        assert requests[-1].query["SortBy"] == "SortName"
+        assert await client.get_item("1") == {"Id": "1"}
+        with pytest.raises(EmbyError, match="no longer exists"):
+            await client.get_item("gone")
+
+        headers = {"Range": "bytes=0-1"}
+        async with client.open_media("GET", "video", "1", headers) as response:
+            assert await response.read() == b"data"
+        assert requests[-1].headers["Range"] == "bytes=0-1"
+        assert requests[-1].headers["X-Emby-Token"] == "good"
+        async with client.open_media("GET", "video-mp4", "1", headers) as response:
+            assert response.status == 200
+        assert requests[-1].path == "/emby/Videos/1/stream.mp4"
+        assert "Range" not in requests[-1].headers

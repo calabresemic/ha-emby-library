@@ -6,8 +6,14 @@ from collections.abc import Mapping
 from typing import Any
 
 import probatio
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -16,7 +22,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import EmbyAuthError, EmbyClient, EmbyError, ServerInfo, normalize_url
-from .const import DOMAIN
+from .const import CONF_MEDIA_BROWSING, DOMAIN
 
 API_KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -32,12 +38,21 @@ USER_SCHEMA = probatio.Schema(
 REAUTH_SCHEMA = probatio.Schema(
     {probatio.Required(probatio.Secret(CONF_API_KEY)): API_KEY_SELECTOR}
 )
+OPTIONS_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_MEDIA_BROWSING, default=False): bool}
+)
 
 
 class EmbyLibraryConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle setup and reauthentication."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> EmbyLibraryOptionsFlow:
+        """Return the options flow."""
+        return EmbyLibraryOptionsFlow()
 
     async def _async_validate(
         self, data: Mapping[str, Any], errors: dict[str, str]
@@ -98,4 +113,21 @@ class EmbyLibraryConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm", data_schema=REAUTH_SCHEMA, errors=errors
+        )
+
+
+class EmbyLibraryOptionsFlow(OptionsFlowWithReload):
+    """Change options for a configured server."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, self.config_entry.options
+            ),
         )

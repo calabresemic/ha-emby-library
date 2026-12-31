@@ -6,6 +6,8 @@ This module does not depend on Home Assistant.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +15,23 @@ import aiohttp
 from yarl import URL
 
 TIMEOUT = aiohttp.ClientTimeout(total=15)
+# Listing a large library can take Emby a while
+BROWSE_TIMEOUT = aiohttp.ClientTimeout(total=60)
+# A film can stream for hours, so only limit connecting and stalls
+STREAM_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=60)
+
+# Kind of media: path and query. The converted streams cannot be seeked.
+MEDIA_ENDPOINTS: dict[str, tuple[str, dict[str, str]]] = {
+    "image": ("/Items/{id}/Images/Primary", {"MaxWidth": "400", "Quality": "90"}),
+    "audio": ("/Audio/{id}/stream", {"Static": "true"}),
+    "audio-mp3": ("/Audio/{id}/stream.mp3", {"AudioCodec": "mp3"}),
+    "video": ("/Videos/{id}/stream", {"Static": "true"}),
+    "video-mp4": (
+        "/Videos/{id}/stream.mp4",
+        {"VideoCodec": "h264", "AudioCodec": "aac", "MaxAudioChannels": "2"},
+    ),
+}
+SEEKABLE_KINDS = {"audio", "video"}
 
 
 class EmbyError(Exception):
@@ -94,19 +113,82 @@ class EmbyClient:
             if not isinstance(err.__cause__, aiohttp.ServerDisconnectedError):
                 raise
 
-    async def _get(self, path: str, expected: type) -> Any:
-        data = await self._request("GET", path)
+    async def get_libraries(self) -> list[dict[str, Any]]:
+        """Return the top-level libraries."""
+        return await self._get_items("/Library/MediaFolders", {})
+
+    async def get_item(self, item_id: str) -> dict[str, Any]:
+        """Return one item, including its media files and codecs."""
+        items = await self._get_items(
+            "/Items", {"Ids": item_id, "Fields": "MediaSources"}
+        )
+        if not items:
+            raise EmbyError("The item no longer exists")
+        return items[0]
+
+    async def get_items(self, **query: str) -> list[dict[str, Any]]:
+        """Return the items that match a query, by default sorted by name."""
+        return await self._get_items(
+            "/Items", {"SortBy": "SortName", "EnableUserData": "false", **query}
+        )
+
+    async def get_album_artists(self, library_id: str) -> list[dict[str, Any]]:
+        """Return the album artists in a music library."""
+        return await self._get_items(
+            "/Artists/AlbumArtists",
+            {"ParentId": library_id, "SortBy": "SortName", "EnableUserData": "false"},
+        )
+
+    def open_media(
+        self, method: str, kind: str, item_id: str, headers: Mapping[str, str]
+    ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
+        """Open an image or stream. The caller handles the status and any errors."""
+        path, params = MEDIA_ENDPOINTS[kind]
+        return self._session.request(
+            method,
+            f"{self._base_url}/emby{path.format(id=item_id)}",
+            params=params,
+            headers={
+                **(headers if kind in SEEKABLE_KINDS else {}),
+                "Accept-Encoding": "identity",
+                "X-Emby-Token": self._headers["X-Emby-Token"],
+            },
+            timeout=STREAM_TIMEOUT,
+            allow_redirects=False,
+        )
+
+    async def _get_items(
+        self, path: str, params: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        data = await self._get(path, dict, params, BROWSE_TIMEOUT)
+        return [item for item in data.get("Items") or [] if item.get("Id")]
+
+    async def _get(
+        self,
+        path: str,
+        expected: type,
+        params: dict[str, str] | None = None,
+        limit: aiohttp.ClientTimeout = TIMEOUT,
+    ) -> Any:
+        data = await self._request("GET", path, params, limit)
         if not isinstance(data, expected):
             raise EmbyError(f"Unexpected response from {path}")
         return data
 
-    async def _request(self, method: str, path: str) -> Any:
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        params: dict[str, str] | None = None,
+        limit: aiohttp.ClientTimeout = TIMEOUT,
+    ) -> Any:
         try:
             async with self._session.request(
                 method,
                 f"{self._base_url}/emby{path}",
+                params=params,
                 headers=self._headers,
-                timeout=TIMEOUT,
+                timeout=limit,
                 # aiohttp would forward the API key header to another host
                 allow_redirects=False,
             ) as response:
