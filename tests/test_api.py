@@ -175,6 +175,14 @@ async def test_latest_and_websocket(socket_enabled: None) -> None:
         assert query["SortOrder"] == "Descending"
         assert query["Limit"] == "5"
 
+        await client.search("a & b", "Movie,Series", 9, "7")
+        query = requests[-1].query
+        assert query["SearchTerm"] == "a & b"
+        assert query["IncludeItemTypes"] == "Movie,Series"
+        assert query["ParentId"] == "7"
+        await client.search("a", "Movie", 9, None)
+        assert "ParentId" not in requests[-1].query
+
         async with client.connect_websocket("device") as socket:
             await socket.send_json({"echo": True})
             assert await socket.receive_json() == {"echo": True}

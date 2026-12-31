@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import full_title
 from .coordinator import EmbyConfigEntry, EmbyCoordinator, LibraryData
 from .entity import server_device_info
 
@@ -45,22 +46,6 @@ def _count(
     )
 
 
-def _title(item: dict[str, Any]) -> str:
-    """Return a title that identifies an item on its own."""
-    title = item.get("Name") or "Unknown"
-    match item.get("Type"):
-        case "Movie" if year := item.get("ProductionYear"):
-            return f"{title} ({year})"
-        case "Episode" if series := item.get("SeriesName"):
-            season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
-            if season is None or episode is None:
-                return f"{series}: {title}"
-            return f"{series} S{season:02}E{episode:02}: {title}"
-        case "MusicAlbum" if artist := item.get("AlbumArtist"):
-            return f"{artist}: {title}"
-    return title
-
-
 def _latest(
     key: str, icon: str, items_fn: Callable[[LibraryData], list[dict[str, Any]]]
 ) -> EmbySensorDescription:
@@ -71,11 +56,12 @@ def _latest(
         icon=icon,
         disabled_if_empty=True,
         value_fn=lambda library: next(
-            (_title(item)[:MAX_LENGTH_STATE_STATE] for item in items_fn(library)), None
+            (full_title(item)[:MAX_LENGTH_STATE_STATE] for item in items_fn(library)),
+            None,
         ),
         attributes_fn=lambda library: {
             "items": [
-                {"title": _title(item), "added": item.get("DateCreated")}
+                {"title": full_title(item), "added": item.get("DateCreated")}
                 for item in items_fn(library)
             ]
         },

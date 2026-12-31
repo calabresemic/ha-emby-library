@@ -78,6 +78,7 @@ select **Browse and play media**.
 Then open **Media → Emby** to browse your libraries and play from them, in the browser or on a media
 player. Home Assistant lists **Emby** there even while this is off, but nothing can be opened or played.
 
+- Use search on the first page to search everything, or inside a library to search just that library.
 - Media players get the original file, so they must support its format.
 - In the browser, formats it can't play (such as MKV or HEVC) are converted by Emby. That uses the
   server's CPU or GPU, and you can't skip ahead in a converted stream.
@@ -86,9 +87,14 @@ player. Home Assistant lists **Emby** there even while this is off, but nothing 
 - **Anyone who can sign in to this Home Assistant can browse and play every library.** Emby's per-user
   library access and parental controls don't apply, because the API key belongs to no user.
 
-## Roadmap
-- [ ] Search in the media browser
-- [ ] Diagnostics download
+## Reporting a problem
+Please [open an issue](https://github.com/calabresemic/ha-emby-library/issues) and attach the diagnostics
+file: **Settings → Devices & services → Emby Library → ⋮ → Download diagnostics**.
+
+This integration's part of the file has versions, library counts, connection status and how each stream
+is playing. It leaves out your server's address, API key, user and device names, and media titles.
+Home Assistant adds general details about your system, such as your other custom integrations, so look
+through the file before you post it.
 
 ## Development
 The tests need Python 3.14.2 or newer on Linux, macOS or WSL:

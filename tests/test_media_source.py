@@ -5,7 +5,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components import media_source
-from homeassistant.components.media_player import BrowseError
+from homeassistant.components.media_player import (
+    BrowseError,
+    MediaClass,
+    SearchMediaQuery,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -44,7 +48,9 @@ async def test_browse_libraries(
     ]
     root = await media_source.async_browse_media(hass, ROOT)
     assert [child.title for child in root.children] == ["Films"]
+    assert root.can_search
     films = root.children[0]
+    assert films.can_search
     assert films.media_content_id == f"{ROOT}/{config_entry.entry_id}/1"
     assert films.can_expand and not films.can_play
     assert films.thumbnail == f"/api/emby_library/{config_entry.entry_id}/image/1"
@@ -264,3 +270,61 @@ async def test_resolve(
         media = await media_source.async_resolve_media(hass, uri, target)
         assert media.url == f"/api/emby_library/{config_entry.entry_id}/{kind}/5"
         assert media.mime_type == mime_type
+
+
+async def test_search(
+    hass: HomeAssistant, client: AsyncMock, config_entry: MockConfigEntry
+) -> None:
+    client.search.return_value = [
+        {
+            "Id": "3",
+            "Type": "Episode",
+            "MediaType": "Video",
+            "Name": "Pilot",
+            "SeriesName": "Show",
+            "ParentIndexNumber": 1,
+            "IndexNumber": 1,
+        },
+        {"Id": "4", "Type": "Book", "Name": "Pilot"},
+    ]
+    server = f"{ROOT}/{config_entry.entry_id}"
+
+    found = await media_source.async_search_media(
+        hass, ROOT, SearchMediaQuery(search_query=" pilot ")
+    )
+    assert [node.title for node in found.result] == ["Show S01E01: Pilot"]
+    assert found.result[0].media_content_id == f"{server}/3"
+    term, types, _, parent = client.search.await_args.args
+    assert (term, parent) == ("pilot", None)
+    assert {"Movie", "Episode", "Audio"} <= set(types.split(","))
+
+    await media_source.async_search_media(
+        hass,
+        f"{server}/9",
+        SearchMediaQuery(
+            search_query="pilot",
+            media_filter_classes=[MediaClass.MOVIE, MediaClass.TV_SHOW],
+        ),
+    )
+    _, types, _, parent = client.search.await_args.args
+    assert (types, parent) == ("Movie,Series", "9")
+
+    client.search.reset_mock()
+    for query in (
+        SearchMediaQuery(search_query="  "),
+        SearchMediaQuery(search_query="a", media_filter_classes=[MediaClass.GAME]),
+    ):
+        assert not (await media_source.async_search_media(hass, ROOT, query)).result
+    client.search.assert_not_awaited()
+
+    query = SearchMediaQuery(search_query="a")
+    client.search.side_effect = EmbyError("offline")
+    with pytest.raises(BrowseError):
+        await media_source.async_search_media(hass, ROOT, query)
+
+    client.search.reset_mock()
+    hass.config_entries.async_update_entry(config_entry, options={})
+    for uri in (ROOT, server):
+        with pytest.raises(BrowseError, match="off"):
+            await media_source.async_search_media(hass, uri, query)
+    client.search.assert_not_awaited()

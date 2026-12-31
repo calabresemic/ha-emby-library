@@ -67,6 +67,22 @@ def normalize_url(value: str) -> str:
     return str(url.with_user(None).with_path(path)).rstrip("/")
 
 
+def full_title(item: dict[str, Any]) -> str:
+    """Return a title that identifies an item on its own."""
+    title = item.get("Name") or "Unknown"
+    match item.get("Type"):
+        case "Movie" if year := item.get("ProductionYear"):
+            return f"{title} ({year})"
+        case "Episode" if series := item.get("SeriesName"):
+            season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
+            if season is None or episode is None:
+                return f"{series}: {title}"
+            return f"{series} S{season:02}E{episode:02}: {title}"
+        case "MusicAlbum" if artist := item.get("AlbumArtist"):
+            return f"{artist}: {title}"
+    return title
+
+
 class EmbyClient:
     """Talk to one Emby server using an API key."""
 
@@ -137,6 +153,20 @@ class EmbyClient:
         return await self._get_items(
             "/Artists/AlbumArtists",
             {"ParentId": library_id, "SortBy": "SortName", "EnableUserData": "false"},
+        )
+
+    async def search(
+        self, term: str, item_types: str, limit: int, parent_id: str | None
+    ) -> list[dict[str, Any]]:
+        """Search one library, or all of them, keeping the server's ranking."""
+        query = {"ParentId": parent_id} if parent_id else {}
+        return await self.get_items(
+            SearchTerm=term,
+            IncludeItemTypes=item_types,
+            Recursive="true",
+            Limit=str(limit),
+            SortBy="",
+            **query,
         )
 
     async def get_latest(self, item_type: str, limit: int) -> list[dict[str, Any]]:

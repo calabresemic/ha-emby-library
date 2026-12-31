@@ -6,7 +6,13 @@ import mimetypes
 import re
 from typing import Any
 
-from homeassistant.components.media_player import BrowseError, MediaClass, MediaType
+from homeassistant.components.media_player import (
+    BrowseError,
+    MediaClass,
+    MediaType,
+    SearchMedia,
+    SearchMediaQuery,
+)
 from homeassistant.components.media_source import (
     BrowseMediaSource,
     MediaSource,
@@ -16,7 +22,7 @@ from homeassistant.components.media_source import (
 )
 from homeassistant.core import HomeAssistant
 
-from .api import EmbyClient, EmbyError
+from .api import EmbyClient, EmbyError, full_title
 from .const import DOMAIN
 from .coordinator import EmbyConfigEntry, media_browsing_enabled
 from .http import media_path
@@ -46,6 +52,19 @@ EXPANDABLE_TYPES = {
     "Series",
 }
 NUMBERED_TYPES = {"Audio", "Episode"}
+
+SEARCH_LIMIT = 100
+# Filters offered in the media browser, and the Emby types they match
+SEARCH_CLASSES: dict[MediaClass, str] = {
+    MediaClass.MOVIE: "Movie",
+    MediaClass.TV_SHOW: "Series",
+    MediaClass.EPISODE: "Episode",
+    MediaClass.ARTIST: "MusicArtist",
+    MediaClass.ALBUM: "MusicAlbum",
+    MediaClass.TRACK: "Audio",
+    MediaClass.PLAYLIST: "Playlist",
+    MediaClass.VIDEO: "Video,MusicVideo",
+}
 
 # What common browsers can play without conversion
 BROWSER_AUDIO_CONTAINERS = {"aac", "flac", "m4a", "mp3", "mp4", "ogg", "opus", "wav"}
@@ -91,20 +110,25 @@ class EmbyMediaSource(MediaSource):
             raise BrowseError("Invalid Emby item")
         return entry, item_id
 
+    def _enabled_entries(self) -> list[EmbyConfigEntry]:
+        """Return the servers that can be browsed, of which there is at least one."""
+        entries = [
+            entry
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if media_browsing_enabled(entry)
+        ]
+        if not entries:
+            raise BrowseError(
+                "Media browsing is off. Turn it on in the Emby Library options."
+            )
+        return entries
+
     async def async_browse_media(self, item: MediaSourceItem) -> BrowseMediaSource:
         """Return a server, library or item with its children."""
         if item.identifier:
             entry, item_id = self._parse(item.identifier)
         else:
-            entries = [
-                entry
-                for entry in self.hass.config_entries.async_entries(DOMAIN)
-                if media_browsing_enabled(entry)
-            ]
-            if not entries:
-                raise BrowseError(
-                    "Media browsing is off. Turn it on in the Emby Library options."
-                )
+            entries = self._enabled_entries()
             if len(entries) != 1:
                 root = _folder(None, self.name)
                 root.children = [_folder(e.entry_id, e.title) for e in entries]
@@ -134,6 +158,36 @@ class EmbyMediaSource(MediaSource):
         node.children = [child for child in nodes if child is not None]
         node.not_shown = len(nodes) - len(node.children)
         return node
+
+    async def async_search_media(
+        self, item: MediaSourceItem, query: SearchMediaQuery
+    ) -> SearchMedia:
+        """Search a library, a server, or every server."""
+        if item.identifier:
+            entry, item_id = self._parse(item.identifier)
+            entries = [entry]
+        else:
+            entries, item_id = self._enabled_entries(), ""
+
+        classes = query.media_filter_classes or list(SEARCH_CLASSES)
+        types = ",".join(SEARCH_CLASSES[c] for c in classes if c in SEARCH_CLASSES)
+        term = query.search_query.strip()
+        if not types or not term:
+            return SearchMedia(result=[])
+
+        result: list[BrowseMediaSource] = []
+        for entry in entries:
+            client = entry.runtime_data.server.client
+            try:
+                found = await client.search(term, types, SEARCH_LIMIT, item_id or None)
+            except EmbyError as err:
+                raise BrowseError(f"Could not search Emby: {err}") from err
+            for match in found:
+                if (node := _node(entry, match)) is not None:
+                    # Results are out of context, so name the show or artist too
+                    node.title = full_title(match)
+                    result.append(node)
+        return SearchMedia(result=result)
 
     async def async_resolve_media(self, item: MediaSourceItem) -> PlayMedia:
         """Return a URL that plays an item."""
@@ -190,6 +244,8 @@ def _folder(identifier: str | None, title: str) -> BrowseMediaSource:
         title=title,
         can_play=False,
         can_expand=True,
+        can_search=True,
+        search_media_classes=list(SEARCH_CLASSES),
     )
 
 
@@ -230,6 +286,7 @@ def _node(entry: EmbyConfigEntry, item: dict[str, Any]) -> BrowseMediaSource | N
         title=title,
         can_play=can_play,
         can_expand=can_expand,
+        can_search=item_type == "CollectionFolder",
         thumbnail=media_path(entry.entry_id, "image", item_id)
         if "Primary" in (item.get("ImageTags") or {})
         else None,
