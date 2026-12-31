@@ -188,3 +188,24 @@ async def test_latest_and_websocket(socket_enabled: None) -> None:
             assert await socket.receive_json() == {"echo": True}
         assert dict(requests[-1].query) == {"deviceId": "device"}
         assert requests[-1].headers["X-Emby-Token"] == "good"
+
+
+async def test_collection_count(socket_enabled: None) -> None:
+    collections: dict[str, object] = {"Items": [{"Id": "1"}], "TotalRecordCount": 7}
+
+    async def counts(request: web.Request) -> web.Response:
+        return web.json_response({"MovieCount": 3, "BoxSetCount": 0})
+
+    async def items(request: web.Request) -> web.Response:
+        assert request.query["IncludeItemTypes"] == "BoxSet"
+        return web.json_response(collections)
+
+    app = web.Application()
+    app.router.add_get("/emby/Items/Counts", counts)
+    app.router.add_get("/emby/Items", items)
+
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        client = EmbyClient(session, str(server.make_url("")).rstrip("/"), "good")
+        assert await client.get_item_counts() == {"MovieCount": 3, "BoxSetCount": 7}
+        del collections["TotalRecordCount"]
+        assert await client.get_item_counts() == {"MovieCount": 3, "BoxSetCount": 0}

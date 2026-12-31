@@ -110,7 +110,16 @@ class EmbyClient:
 
     async def get_item_counts(self) -> dict[str, int]:
         """Return the number of library items by type, such as MovieCount."""
-        return await self._get("/Items/Counts", dict)
+        counts = await self._get("/Items/Counts", dict)
+        # Emby 4.10 always reports 0 collections here, so count them separately
+        collections = await self._get(
+            "/Items",
+            dict,
+            {"IncludeItemTypes": "BoxSet", "Recursive": "true", "Limit": "1"},
+        )
+        if isinstance(total := collections.get("TotalRecordCount"), int):
+            counts["BoxSetCount"] = total
+        return counts
 
     async def get_sessions(self) -> list[dict[str, Any]]:
         """Return all current client sessions, playing or not."""
