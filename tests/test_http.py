@@ -52,8 +52,8 @@ async def base_path(hass: HomeAssistant, socket_enabled: None) -> AsyncGenerator
         return web.Response(body=b"png", content_type="image/png")
 
     app = web.Application()
-    for path in ("/emby/System/Info", "/emby/Items/Counts", "/emby/Sessions"):
-        app.router.add_get(path, api)
+    for path in ("System/Info", "Items/Counts", "Items", "Sessions"):
+        app.router.add_get(f"/emby/{path}", api)
     app.router.add_get("/emby/Videos/{id}/stream", video)
     app.router.add_get("/emby/Items/{id}/Images/Primary", image)
 
