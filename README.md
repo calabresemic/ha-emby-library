@@ -71,6 +71,33 @@ actions:
 ```
 If several movies arrive within 5 minutes, this fires once, for the newest.
 
+### Restart Emby overnight when it needs it
+```yaml
+triggers:
+  - trigger: time
+    at: "00:00:00"
+conditions:
+  - condition: state
+    entity_id: binary_sensor.YOUR_SERVER_restart_pending
+    state: "on"
+actions:
+  # Wait until nothing has been playing for 5 minutes, or give up at 5 AM
+  - wait_template: >-
+      {% set streams = 'sensor.YOUR_SERVER_active_streams' %}
+      {{ is_state(streams, '0')
+         and now() - states[streams].last_changed >= timedelta(minutes=5) }}
+    timeout: "05:00:00"
+    continue_on_timeout: false
+  - condition: state
+    entity_id: binary_sensor.YOUR_SERVER_restart_pending
+    state: "on"
+  - action: button.press
+    target:
+      entity_id: button.YOUR_SERVER_restart_server
+mode: single
+```
+Paused streams count as playing. Live TV recordings may not, so this could interrupt one.
+
 ## Media browser
 Off by default. To turn it on, go to **Settings → Devices & services → Emby Library → Configure** and
 select **Browse and play media**.
