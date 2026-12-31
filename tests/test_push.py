@@ -28,7 +28,9 @@ class FakeEmby:
 
     def __init__(self) -> None:
         self.sockets: asyncio.Queue[web.WebSocketResponse] = asyncio.Queue()
-        self.movies: list[dict[str, Any]] = []
+        self.movies: list[dict[str, Any]] = [
+            {"Id": "0", "Type": "Movie", "Name": "Old"}
+        ]
         self.refuse_sockets = False
 
     async def api(self, request: web.Request) -> web.Response:
@@ -88,6 +90,7 @@ async def test_push(hass: HomeAssistant, emby: tuple[FakeEmby, str]) -> None:
         await wait_for(lambda: sessions.update_interval == PUSH_SCAN_INTERVAL)
         await hass.async_block_till_done()
         assert state(STREAMS) == "0"
+        assert state("sensor.mock_title_latest_movie") == "Old"
 
         # Unusable messages must not break the connection
         await socket.send_str("not json")

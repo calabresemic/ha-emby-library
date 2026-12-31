@@ -28,6 +28,7 @@ class EmbySensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[Any], int | str | None]
     attributes_fn: Callable[[Any], dict[str, Any]] | None = None
+    disabled_if_empty: bool = False
 
 
 def _count(
@@ -68,6 +69,7 @@ def _latest(
         key=key,
         translation_key=key,
         icon=icon,
+        disabled_if_empty=True,
         value_fn=lambda library: next(
             (_title(item)[:MAX_LENGTH_STATE_STATE] for item in items_fn(library)), None
         ),
@@ -153,6 +155,9 @@ class EmbySensor(CoordinatorEntity[EmbyCoordinator], SensorEntity):
         self.entity_description = description
         self._attr_unique_id = f"{entry.runtime_data.server.data.id}_{description.key}"
         self._attr_device_info = server_device_info(entry)
+        if description.disabled_if_empty and self.native_value is None:
+            # Only applies when the sensor is first added
+            self._attr_entity_registry_enabled_default = False
 
     @property
     def native_value(self) -> int | str | None:

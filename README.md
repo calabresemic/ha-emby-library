@@ -44,6 +44,9 @@ configuration, so use a separate key that you can revoke.
 | Scan library (button) | Starts a scan of all libraries | – |
 | Restart server (button) | Restarts Emby, which **interrupts anything playing** | – |
 
+Each **Latest** sensor starts disabled if your library has nothing for it to show when the integration
+is first set up. You can enable it later from the device page.
+
 The restart button is unavailable if Emby reports that it cannot restart itself.
 
 ### Live updates

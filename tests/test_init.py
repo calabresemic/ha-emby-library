@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.emby_library.api import EmbyAuthError, EmbyError, ServerInfo
@@ -32,10 +33,14 @@ async def test_entities_and_unload(
         "transcoding_streams": "1",
         "latest_movie": "Newest (2026)",
         "latest_episode": "Show S01E02: Pilot",
-        "latest_album": "unknown",
     }.items():
         assert hass.states.get(f"sensor.test_emby_{entity}").state == state
-    assert hass.states.get("sensor.test_emby_books") is None  # Disabled by default
+    # Disabled by default, the album because there are none
+    for entity in ("books", "latest_album"):
+        entity_id = f"sensor.test_emby_{entity}"
+        assert hass.states.get(entity_id) is None
+        registry_entry = er.async_get(hass).async_get(entity_id)
+        assert registry_entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
     assert hass.states.get("sensor.test_emby_latest_movie").attributes["items"] == [
         {"title": "Newest (2026)", "added": "2026-12-31T10:00:00Z"},
